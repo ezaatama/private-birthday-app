@@ -1,6 +1,14 @@
--- Create tables for the Birthday Greeting App
+-- ==============================================================================
+-- SUPABASE DATABASE & STORAGE SCHEMA SETUP
+-- Project: Private Birthday Greeting App
+-- ==============================================================================
 
--- 1. Create birthday_cards table
+-- ------------------------------------------------------------------------------
+-- STEP 1: CREATE TABLES
+-- ------------------------------------------------------------------------------
+
+-- Table: birthday_cards
+-- Stores individual birthday greeting card metadata and content.
 CREATE TABLE IF NOT EXISTS public.birthday_cards (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     slug TEXT UNIQUE NOT NULL,
@@ -12,7 +20,8 @@ CREATE TABLE IF NOT EXISTS public.birthday_cards (
     created_at TIMESTAMPTZ DEFAULT now() NOT NULL
 );
 
--- 2. Create birthday_photos table
+-- Table: birthday_photos
+-- Stores image gallery attachments related to a birthday card.
 CREATE TABLE IF NOT EXISTS public.birthday_photos (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     card_id UUID NOT NULL REFERENCES public.birthday_cards(id) ON DELETE CASCADE,
@@ -22,21 +31,53 @@ CREATE TABLE IF NOT EXISTS public.birthday_photos (
     created_at TIMESTAMPTZ DEFAULT now() NOT NULL
 );
 
--- 3. Enable Row Level Security (RLS)
+-- ------------------------------------------------------------------------------
+-- STEP 2: ENABLE ROW LEVEL SECURITY (RLS)
+-- ------------------------------------------------------------------------------
+
 ALTER TABLE public.birthday_cards ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.birthday_photos ENABLE ROW LEVEL SECURITY;
 
--- 4. Create RLS Policies
--- Public read access for everyone
+-- ------------------------------------------------------------------------------
+-- STEP 3: CREATE RLS POLICIES FOR TABLES
+-- ------------------------------------------------------------------------------
+
+-- Allow public (unauthenticated) users to read birthday cards and photos via slug
 CREATE POLICY "Allow public read access on birthday_cards"
     ON public.birthday_cards FOR SELECT USING (true);
 
 CREATE POLICY "Allow public read access on birthday_photos"
     ON public.birthday_photos FOR SELECT USING (true);
 
--- Full access for authenticated users (Admin)
+-- Allow authenticated users (Admin) full CRUD access to cards and photos
 CREATE POLICY "Allow full access for authenticated users on birthday_cards"
     ON public.birthday_cards FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
 CREATE POLICY "Allow full access for authenticated users on birthday_photos"
     ON public.birthday_photos FOR ALL TO authenticated USING (true) WITH CHECK (true);
+
+-- ------------------------------------------------------------------------------
+-- STEP 4: STORAGE BUCKET & RLS POLICIES
+-- ------------------------------------------------------------------------------
+
+-- Create the public storage bucket for photos if it doesn't already exist
+INSERT INTO storage.buckets (id, name, public) 
+VALUES ('birthday-assets', 'birthday-assets', true)
+ON CONFLICT (id) DO NOTHING;
+
+-- Storage Policy: Public Read Access
+CREATE POLICY "Public Read Storage Access" 
+ON storage.objects FOR SELECT 
+USING (bucket_id = 'birthday-assets');
+
+-- Storage Policy: Authenticated User Upload Access
+CREATE POLICY "Authenticated Upload Storage Access" 
+ON storage.objects FOR INSERT 
+TO authenticated 
+WITH CHECK (bucket_id = 'birthday-assets');
+
+-- Storage Policy: Authenticated User Delete Access
+CREATE POLICY "Authenticated Delete Storage Access" 
+ON storage.objects FOR DELETE 
+TO authenticated 
+USING (bucket_id = 'birthday-assets');
